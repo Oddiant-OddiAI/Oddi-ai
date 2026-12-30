@@ -1052,17 +1052,12 @@
     clearStatus();
     setStatus("Opening your saved practice...", "success");
     try {
+      const serverSessionRequest = String(id).indexOf("local-") === 0
+        ? Promise.resolve(null)
+        : requestJson("/api/interview/sessions/" + encodeURIComponent(id), "GET").catch(() => null);
+      const [serverResult, localSession] = await Promise.all([serverSessionRequest, readLocalSession(id)]);
+      const serverSession = serverResult?.session || null;
       let saved = null;
-      let serverSession = null;
-      if (String(id).indexOf("local-") !== 0) {
-        try {
-          const result = await requestJson("/api/interview/sessions/" + encodeURIComponent(id), "GET");
-          serverSession = result.session;
-        } catch (_) {
-          serverSession = null;
-        }
-      }
-      const localSession = await readLocalSession(id);
       if (serverSession && localSession && String(localSession.updated_at || "") > String(serverSession.updated_at || "")) {
         saved = localSession;
       } else if (serverSession) {

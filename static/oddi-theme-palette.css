@@ -1803,3 +1803,30 @@ html:root[data-oddi-palette][data-oddi-appearance] body[data-oddi-palette] #oddi
   }
 }
 
+/* Skills Studio: keep palette buttons and wheel details readable in every theme. */
+html[data-oddi-palette] body[data-oddi-palette] .skills-app .skills-new-button > *,
+html[data-oddi-palette] body[data-oddi-palette] .skills-app .room-composer button > *,
+html[data-oddi-palette] body[data-oddi-palette] .skills-app .start-path-button > * {
+  color: var(--oddi-theme-bg) !important;
+  line-height: 1;
+}
+html[data-oddi-palette] body[data-oddi-palette] .skills-app .wheel-ring-label {
+  border: 1px solid var(--oddi-theme-accent) !important;
+  background: var(--oddi-theme-accent) !important;
+  color: var(--oddi-theme-bg) !important;
+}
+html[data-oddi-palette] body[data-oddi-palette] .skills-app .phase-wheel-button .phase-segment-path {
+  fill: color-mix(in srgb, var(--oddi-theme-raised) 92%, var(--oddi-theme-accent) 8%) !important;
+  stroke: color-mix(in srgb, var(--oddi-theme-line-strong) 42%, var(--oddi-theme-accent)) !important;
+}
+html[data-oddi-palette] body[data-oddi-palette] .skills-app :is(.wheel-trace, .skills-wheel-orbit) {
+  border-color: color-mix(in srgb, var(--oddi-theme-line-strong) 42%, var(--oddi-theme-accent)) !important;
+}
+html[data-oddi-palette] body[data-oddi-palette] .skills-app .wheel-trace::before,
+html[data-oddi-palette] body[data-oddi-palette] .skills-app .skills-wheel-orbit::before {
+  border-color: color-mix(in srgb, var(--oddi-theme-line-strong) 55%, var(--oddi-theme-accent)) !important;
+}
+html[data-oddi-palette] body[data-oddi-palette] .skills-app .skills-wheel-orbit::after {
+  background: repeating-conic-gradient(from -2deg, color-mix(in srgb, var(--oddi-theme-accent) 22%, transparent) 0deg .45deg, transparent .45deg 12deg) !important;
+}
+

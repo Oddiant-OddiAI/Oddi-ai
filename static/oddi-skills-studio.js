@@ -858,13 +858,14 @@
 
   renderSessionList();
   renderDashboard();
-  refreshSessions().then(async () => {
-    const sessionId = new URLSearchParams(window.location.search).get("session");
-    if (sessionId) await openSession(sessionId);
-  }).catch((error) => {
+  const requestedSession = new URLSearchParams(window.location.search).get("session");
+  void refreshSessions().catch((error) => {
     notify(error.message || "Your saved skills couldn't be loaded.", true);
-    libraryEmpty.hidden = false;
-    libraryEmpty.querySelector("strong").textContent = "Your skill rooms aren't available right now";
-    libraryEmpty.querySelector("span:not(.empty-orbit)").textContent = "Check your connection and try again.";
+    if (!requestedSession) {
+      libraryEmpty.hidden = false;
+      libraryEmpty.querySelector("strong").textContent = "Your skill rooms aren't available right now";
+      libraryEmpty.querySelector("span:not(.empty-orbit)").textContent = "Check your connection and try again.";
+    }
   });
+  if (requestedSession) void openSession(requestedSession);
 })();

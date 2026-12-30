@@ -36,9 +36,14 @@
     workspaceId: null,
     projectId: null,
     details: null,
+    detailsLoading: false,
+    detailsError: false,
     messages: new Map(),
+    messagesLoading: false,
+    messageLoadError: '',
     messageCursor: 0,
     messageSyncCursor: '',
+    messageLoadRequestId: 0,
     lastInviteCount: null,
     infoOpen: false,
     sending: false,
@@ -282,8 +287,14 @@
     const target = root.querySelector('.oddi-sw-chat-header');
     if (!target || !state.details) return;
     const { workspace, members } = state.details;
+    const memberCount = Number(workspace.member_count ?? members.length);
+    const countLabel = `${memberCount} ${memberCount === 1 ? 'member' : 'members'}`;
+    const action = state.detailsError ? 'retry-details' : 'group-info';
+    target.dataset.action = action;
+    target.disabled = state.detailsLoading;
+    target.setAttribute('aria-label', state.detailsLoading ? 'Loading group details' : state.detailsError ? 'Retry loading group details' : 'Open group info');
     target.innerHTML = `<span class="oddi-sw-avatar-stack">${members.slice(0, 4).map(member => avatar(member.name, true)).join('')}</span>
-      <span class="oddi-sw-chat-title"><strong>${escapeHtml(workspace.name)}</strong><small>${members.length} ${members.length === 1 ? 'member' : 'members'} · tap for group info</small></span>
+      <span class="oddi-sw-chat-title"><strong>${escapeHtml(workspace.name)}</strong><small>${countLabel} · ${state.detailsLoading ? 'Loading group details…' : state.detailsError ? 'Tap to retry group info' : 'tap for group info'}</small></span>
       <span class="oddi-sw-icon-btn" aria-hidden="true">•••</span>`;
   }
 
@@ -356,7 +367,11 @@
       if (message.ai_status === 'failed') status = `<div class="oddi-sw-message-state error">${escapeHtml(message.ai_error || 'ODDI could not complete this reply.')}</div>`;
       const actionOpenClass = `${menuOpen ? ' has-menu-open' : ''}${pickerOpen ? ' has-picker-open' : ''}`;
       return `<article class="oddi-sw-message${mine ? ' mine' : ''}${isAssistant ? ' assistant' : ''}${isForwarded ? ' forwarded' : ''}${isSelected ? ' is-selected' : ''}${actionOpenClass}" data-seq="${Number(message.seq)}">${showSelectors ? `<button type="button" class="oddi-sw-message-select${isSelected ? ' selected' : ''}" data-action="toggle-select-message" data-seq="${Number(message.seq)}" aria-label="${isSelected ? 'Deselect' : 'Select'} message">${isSelected ? '✓' : ''}</button>` : ''}<div class="oddi-sw-message-main"><div class="oddi-sw-message-meta"><strong>${escapeHtml(meta)}</strong>${message.edited_at ? '<span>edited</span>' : ''}<time>${escapeHtml(time)}</time></div><div class="oddi-sw-message-content-row"><div class="oddi-sw-message-stack">${messageBody}${reactions ? `<div class="oddi-sw-message-reactions">${reactions}</div>` : ''}<div class="oddi-sw-message-reaction-row">${reactionTrigger}${picker}</div></div>${menu}</div>${status}</div></article>`;
-    }).join('') : '<div class="oddi-sw-empty-inline" style="padding-top:45px">Start with a message. Use <strong>@ODDI</strong> when you want an AI reply.</div>'}`;
+    }).join('') : state.messagesLoading
+      ? '<div class="oddi-sw-empty-inline oddi-sw-message-loading" style="padding-top:45px"><span class="oddi-sw-typing" aria-hidden="true"><i></i><i></i><i></i></span> Loading shared messages…</div>'
+      : state.messageLoadError
+        ? `<div class="oddi-sw-empty-inline oddi-sw-message-load-error" style="padding-top:45px">${escapeHtml(state.messageLoadError)}<button type="button" class="oddi-sw-secondary" data-action="retry-messages">Try again</button></div>`
+        : '<div class="oddi-sw-empty-inline" style="padding-top:45px">Start with a message. Use <strong>@ODDI</strong> when you want an AI reply.</div>'}`;
     if (scrollToBottom || wasNearBottom) target.scrollTop = target.scrollHeight;
   }
 
@@ -377,11 +392,12 @@
   function renderChat() {
     if (!state.details) return;
     const { workspace, members } = state.details;
+    const memberCount = Number(workspace.member_count ?? members.length);
     root.innerHTML = `<section class="oddi-sw-shell is-chat">
-      <header class="oddi-sw-top"><button type="button" data-action="back-to-list" aria-label="Back to groups">‹</button><span class="oddi-sw-brand">ODDI</span><span class="oddi-sw-kicker">Shared workspace</span><span class="oddi-sw-top-spacer"></span></header>
+      <header class="oddi-sw-top"><button type="button" class="oddi-sw-chat-back" data-action="back-to-list" aria-label="Back to groups"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button><span class="oddi-sw-brand">ODDI</span><span class="oddi-sw-kicker">Shared workspace</span><span class="oddi-sw-top-spacer"></span></header>
       <div class="oddi-sw-body">
         ${renderChatSidebar(workspace.id)}
-        <main class="oddi-sw-chat" aria-label="${escapeHtml(workspace.name)} group chat"><button type="button" class="oddi-sw-chat-header" data-action="group-info" aria-label="Open group info"><span class="oddi-sw-avatar-stack">${members.slice(0, 4).map(member => avatar(member.name, true)).join('')}</span><span class="oddi-sw-chat-title"><strong>${escapeHtml(workspace.name)}</strong><small>${members.length} ${members.length === 1 ? 'member' : 'members'} · tap for group info</small></span><span class="oddi-sw-icon-btn" aria-hidden="true">•••</span></button>
+        <main class="oddi-sw-chat" aria-label="${escapeHtml(workspace.name)} group chat"><button type="button" class="oddi-sw-chat-header" data-action="group-info" aria-label="Open group info"${state.detailsLoading ? ' disabled' : ''}><span class="oddi-sw-avatar-stack">${members.slice(0, 4).map(member => avatar(member.name, true)).join('')}</span><span class="oddi-sw-chat-title"><strong>${escapeHtml(workspace.name)}</strong><small>${memberCount} ${memberCount === 1 ? 'member' : 'members'} · ${state.detailsLoading ? 'Loading group details…' : 'tap for group info'}</small></span><span class="oddi-sw-icon-btn" aria-hidden="true">•••</span></button>
           <div class="oddi-sw-messages" role="log" aria-label="Group messages" aria-live="polite"></div>
           <div class="oddi-sw-composer-wrap"><div class="oddi-sw-ai-hint"><strong>To talk with ODDI, start your message with @ODDI.</strong> Otherwise, chat freely with your group.<span class="oddi-sw-ai-hint-sub">ODDI replies use the sender's remaining daily limit.</span><button class="oddi-sw-prefix" type="button" data-action="add-prefix">Add @ODDI</button></div><div class="oddi-sw-reply-preview" hidden></div><div class="oddi-sw-attachment-preview" hidden></div><form class="oddi-sw-compose" data-form="message"><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden data-image-input><button type="button" class="oddi-sw-attach-button" data-action="attach-image" aria-label="Attach images" title="Attach images">＋</button><textarea name="text" rows="1" maxlength="${MAX_MESSAGE_LENGTH}" placeholder="Message your group…" aria-label="Message your group"></textarea><button type="submit" aria-label="Send message">↑</button></form></div>
         </main>
@@ -447,34 +463,95 @@
     renderProjectView();
   }
 
+  async function loadWorkspaceMessages(workspaceId) {
+    if (state.workspaceId !== workspaceId) return;
+    const requestId = ++state.messageLoadRequestId;
+    state.messagesLoading = true;
+    state.messageLoadError = '';
+    state.refreshingMessages = true;
+    renderMessages(false);
+    try {
+      const payload = await api(`/api/shared-workspaces/${encodeURIComponent(workspaceId)}/messages?limit=100`);
+      if (state.workspaceId !== workspaceId || requestId !== state.messageLoadRequestId) return;
+      mergeMessages(payload.messages || []);
+      state.messagesLoading = false;
+      state.messageLoadError = '';
+      renderMessages(true);
+      renderComposerState();
+      void markCurrentWorkspaceRead();
+      if (!state.messageTimer) state.messageTimer = window.setInterval(() => { void refreshMessages(); }, 1200);
+    } catch (error) {
+      if (state.workspaceId !== workspaceId || requestId !== state.messageLoadRequestId) return;
+      state.messagesLoading = false;
+      state.messageLoadError = error.message || 'ODDI could not load this conversation.';
+      renderMessages(false);
+      if (error.status === 401 || error.status === 403 || error.status === 404) { stopPolling(); showError(error.message, error.status === 401 || error.status === 403); }
+    } finally {
+      if (requestId === state.messageLoadRequestId) state.refreshingMessages = false;
+    }
+  }
+
+  async function loadWorkspaceDetails(workspaceId) {
+    if (state.workspaceId !== workspaceId || state.detailsLoading) return;
+    state.detailsLoading = true;
+    state.detailsError = false;
+    renderHeader();
+    try {
+      const details = await api(`/api/shared-workspaces/${encodeURIComponent(workspaceId)}`);
+      if (state.workspaceId !== workspaceId) return;
+      state.details = details;
+      state.detailsLoading = false;
+      state.detailsError = false;
+      renderHeader();
+      renderMessages(false);
+      renderInfoPanel();
+      if (!state.detailsTimer) state.detailsTimer = window.setInterval(() => { void refreshDetails(); }, 15000);
+      void refreshListQuietly();
+    } catch (error) {
+      if (state.workspaceId !== workspaceId) return;
+      state.detailsLoading = false;
+      state.detailsError = true;
+      renderHeader();
+      if (error.status === 401 || error.status === 403 || error.status === 404) { stopPolling(); showError(error.message, error.status === 401 || error.status === 403); }
+      else showToast('Group info is taking longer. Tap the group header to retry.');
+    }
+  }
+
   async function selectWorkspace(workspaceId) {
     stopPolling();
     resetMessageDraft();
+    state.messageLoadRequestId += 1;
+    state.refreshingMessages = false;
     state.page = 'chat';
     state.workspaceId = workspaceId;
     state.projectId = null;
     state.messages.clear();
     state.messageCursor = 0;
     state.messageSyncCursor = '';
-    state.details = null;
+    const summary = state.workspaces.find(item => String(item.id) === String(workspaceId));
+    state.details = {
+      workspace: {
+        id: workspaceId,
+        name: summary?.name || 'Shared workspace',
+        my_role: summary?.my_role || 'member',
+        member_count: Number(summary?.member_count || 0),
+        ai_busy: false,
+      },
+      members: [],
+      invitations: [],
+      projects: Array.isArray(summary?.projects) ? summary.projects : [],
+    };
+    state.detailsLoading = true;
+    state.detailsError = false;
     state.infoOpen = false;
-    root.innerHTML = '<section class="oddi-sw-shell"><header class="oddi-sw-top"><button type="button" data-action="back-to-list" aria-label="Back to groups">‹</button><span class="oddi-sw-brand">ODDI</span><span class="oddi-sw-kicker">Loading group…</span></header><main class="oddi-sw-empty"><span class="oddi-sw-empty-icon">⌁</span><p>Opening your shared conversation…</p></main></section>';
-    try {
-      const [details, messages] = await Promise.all([
-        api(`/api/shared-workspaces/${encodeURIComponent(workspaceId)}`),
-        api(`/api/shared-workspaces/${encodeURIComponent(workspaceId)}/messages?limit=100`),
-      ]);
-      if (state.workspaceId !== workspaceId) return;
-      state.details = details;
-      mergeMessages(messages.messages || []);
-      renderChat();
-      void markCurrentWorkspaceRead();
-      state.messageTimer = window.setInterval(() => { void refreshMessages(); }, 1200);
-      state.detailsTimer = window.setInterval(() => { void refreshDetails(); }, 15000);
-    } catch (error) {
-      state.page = 'list';
-      showError(error.message, error.status === 401 || error.status === 403);
-    }
+    state.messagesLoading = true;
+    state.messageLoadError = '';
+    renderChat();
+    state.detailsLoading = false;
+    void loadWorkspaceMessages(workspaceId).finally(() => {
+      if (state.workspaceId === workspaceId) void loadWorkspaceDetails(workspaceId);
+    });
+    state.messageTimer = window.setInterval(() => { void refreshMessages(); }, 1200);
   }
 
   async function openProject(workspaceId, projectId) {
@@ -527,19 +604,25 @@
   }
 
   async function refreshMessages() {
-    if (!state.workspaceId || state.refreshingMessages) return;
+    if (!state.workspaceId || state.refreshingMessages || state.messagesLoading) return;
+    const workspaceId = state.workspaceId;
     state.refreshingMessages = true;
     try {
       const previousCursor = state.messageCursor;
       const params = new URLSearchParams({ after_seq: String(state.messageCursor), limit: '200' });
       if (state.messageSyncCursor) params.set('updated_after', state.messageSyncCursor);
-      const payload = await api(`/api/shared-workspaces/${encodeURIComponent(state.workspaceId)}/messages?${params.toString()}`);
+      const payload = await api(`/api/shared-workspaces/${encodeURIComponent(workspaceId)}/messages?${params.toString()}`);
+      if (state.workspaceId !== workspaceId) return;
+      const wasLoading = state.messagesLoading;
+      const hadLoadError = Boolean(state.messageLoadError);
       const changed = mergeMessages(payload.messages || []);
-      if (changed) { renderMessages(false); renderComposerState(); }
+      state.messagesLoading = false;
+      state.messageLoadError = '';
+      if (changed || wasLoading || hadLoadError) { renderMessages(false); renderComposerState(); }
       const incoming = (payload.messages || []).some(item => Number(item.seq || 0) > previousCursor && !item.sender?.is_me);
       if (incoming && !document.hidden && !root.hidden) void markCurrentWorkspaceRead();
     } catch (error) {
-      if (error.status === 401 || error.status === 403 || error.status === 404) {
+      if (state.workspaceId === workspaceId && (error.status === 401 || error.status === 403 || error.status === 404)) {
         stopPolling();
         showError(error.message, error.status === 401 || error.status === 403);
       }
@@ -550,9 +633,10 @@
 
   async function refreshDetails() {
     if (!state.workspaceId) return;
+    const workspaceId = state.workspaceId;
     try {
-      const details = await api(`/api/shared-workspaces/${encodeURIComponent(state.workspaceId)}`);
-      if (state.workspaceId !== details.workspace.id) return;
+      const details = await api(`/api/shared-workspaces/${encodeURIComponent(workspaceId)}`);
+      if (state.workspaceId !== workspaceId || state.workspaceId !== details.workspace.id) return;
       state.details = details;
       if (state.page === 'project') {
         const projectView = root.querySelector('.oddi-sw-project-view');
@@ -565,7 +649,7 @@
       }
       void refreshListQuietly();
     } catch (error) {
-      if (error.status === 401 || error.status === 403 || error.status === 404) {
+      if (state.workspaceId === workspaceId && (error.status === 401 || error.status === 403 || error.status === 404)) {
         stopPolling();
         showError(error.message, error.status === 401 || error.status === 403);
       }
@@ -974,7 +1058,9 @@
       } catch (error) { showToast(error.message); }
       return;
     }
-    if (action === 'group-info') { state.infoOpen = !state.infoOpen; renderInfoPanel(); return; }
+    if (action === 'group-info') { if (state.detailsLoading || state.detailsError) return; state.infoOpen = !state.infoOpen; renderInfoPanel(); return; }
+    if (action === 'retry-details') { void loadWorkspaceDetails(state.workspaceId); return; }
+    if (action === 'retry-messages') { void loadWorkspaceMessages(state.workspaceId); return; }
     if (action === 'close-info') { state.infoOpen = false; renderInfoPanel(); return; }
     if (action === 'add-prefix') {
       const input = root.querySelector('.oddi-sw-compose textarea');

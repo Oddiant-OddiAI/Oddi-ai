@@ -401,6 +401,10 @@
         refs.download.disabled = true;
         setStatus(`Preparing ${formatLabels[format] || "file"}…`);
         try {
+            const ensureLibraries = format === "docx"
+                ? state.ensureDocxLibraries
+                : (format === "pdf" || format === "png") ? state.ensurePdfLibraries : null;
+            if (typeof ensureLibraries === "function") await ensureLibraries();
             const title = sanitizeFilename(state.title);
             const firstHeading = refs.content.querySelector(":scope > h1");
             const titleAlreadyPresent = !!firstHeading && String(firstHeading.textContent || "").trim().toLowerCase().includes(state.title.toLowerCase());
